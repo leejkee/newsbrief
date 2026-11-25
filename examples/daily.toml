@@ -1,0 +1,10 @@
+name = "嵌入式日报"
+enabled = true
+schedule = "0 9 * * *"
+window_days = 1
+editor_instruction = "关注嵌入式控制更新，保留原文依据。"
+token_budget = 16000
+max_output_tokens = 3000
+retention_days = 14
+notify_before_cleanup = false
+feeds = ["https://example.org/news/rss.xml"]

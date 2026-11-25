@@ -1,0 +1,9 @@
+name = "嵌入式离线简报"
+enabled = true
+schedule = "0 9 * * *"
+window_days = 1
+editor_instruction = "合并同一事件，保留开发工具更新。"
+token_budget = 16000
+max_output_tokens = 3000
+retention_days = 14
+feeds = ["https://vendor.example/rss", "https://lab.example/atom"]

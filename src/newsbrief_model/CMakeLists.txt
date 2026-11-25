@@ -1,0 +1,7 @@
+find_package(CURL REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+add_library(newsbrief_model STATIC model.cpp)
+add_library(newsbrief::model ALIAS newsbrief_model)
+target_compile_features(newsbrief_model PUBLIC cxx_std_20)
+target_include_directories(newsbrief_model PUBLIC include)
+target_link_libraries(newsbrief_model PRIVATE CURL::libcurl nlohmann_json::nlohmann_json)

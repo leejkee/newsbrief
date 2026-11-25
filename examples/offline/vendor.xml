@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>厂商动态</title><link>https://vendor.example/</link><description>产品公告</description>
+  <item><guid isPermaLink="false">drive-2</guid><title>驱动器固件更新</title>
+    <link>https://vendor.example/drive-2</link><description>增加过流保护。</description></item>
+  <item><title>调试工具发布</title><link>https://vendor.example/debug</link></item>
+  <item><title>展会预告</title><link>https://vendor.example/show</link></item>
+  <item><title>往期公告</title><link>https://vendor.example/archive</link>
+    <pubDate>Mon, 01 Jan 2024 08:00:00 +0800</pubDate></item>
+</channel></rss>
