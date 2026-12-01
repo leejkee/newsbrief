@@ -30,6 +30,7 @@ public:
         auto p = sqlite3_column_text(stmt, i);
         return p ? std::string(reinterpret_cast<const char*>(p), sqlite3_column_bytes(stmt,i)) : "";
     }
+    bool is_null(int i) { return sqlite3_column_type(stmt, i) == SQLITE_NULL; }
     std::int64_t num(int i) { return sqlite3_column_int64(stmt, i); }
 };
 class Transaction {

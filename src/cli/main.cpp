@@ -11,6 +11,8 @@ int main(int argc, char** argv) {
     try {
         const char* env = std::getenv("NEWSBRIEF_DB");
         Path path = env ? env : "newsbrief.sqlite3";
+        const char* provider_env = std::getenv("NEWSBRIEF_PROVIDER");
+        const std::string provider = provider_env && *provider_env ? provider_env : "deepseek";
         std::vector<std::string> args(argv+1,argv+argc);
         if(args.size()==3 && args[0]=="topic" && args[1]=="add") {
             std::cout << Store(path).add(args[2]) << '\n';
@@ -19,8 +21,23 @@ int main(int argc, char** argv) {
             auto issue=args[0]=="collect" ? collect_model(path,args[1],args[2],feeds) : collect_offline(path,args[1],args[2],feeds);
             if(issue) std::cout << "published " << issue << '\n';
             else std::cout << "empty\n";
-        } else if(args.size()==3 && args[0]=="topic" && args[1]=="resume") {
-            Store(path).resume(args[2]);
+        } else if(args == std::vector<std::string>{"tick"}) {
+            const auto result=tick(path,provider,std::time(nullptr));
+            std::cout << "published " << result.published << ", empty " << result.empty
+                      << ", skipped " << result.skipped << ", failed " << result.failures.size() << '\n';
+            for (const auto& failure : result.failures)
+                std::cerr << failure.topic_id << ": " << failure.reason << '\n';
+            return result.failures.empty() ? 0 : 1;
+        } else if(args.size()==4 && args[0]=="topic" && args[1]=="resume" && args[3]=="--no-collect") {
+            change_topic(path,args[2],TopicAction::resume_deferred,provider,std::time(nullptr));
+        } else if(args.size()==3 && args[0]=="topic" &&
+                  (args[1]=="enable" || args[1]=="disable" || args[1]=="resume")) {
+            auto action=TopicAction::resume;
+            if (args[1]=="enable") action=TopicAction::enable;
+            if (args[1]=="disable") action=TopicAction::disable;
+            auto issue=change_topic(path,args[2],action,provider,std::time(nullptr));
+            if (issue && *issue) std::cout << "published " << *issue << '\n';
+            else if (issue) std::cout << "empty\n";
         } else if(args.size()==3 && args[0]=="topic" && args[1]=="export") {
             std::cout << Store(path,true).config(args[2]) << '\n';
         } else if(args.size()==3 && args[0]=="topic" && args[1]=="reload") {
@@ -41,7 +58,7 @@ int main(int argc, char** argv) {
             routes(server,path);
             if(!server.listen("127.0.0.1",port)) throw std::runtime_error("listen failed");
         } else {
-            std::cerr << "newsbrief topic add FILE | topic export ID | topic reload DIR | topic status | topic resume ID | collect-offline ID DIFF FEED... | collect ID deepseek|qwen [FEED...] | serve [PORT] | cleanup\n";
+            std::cerr << "newsbrief topic add FILE | topic export ID | topic reload DIR | topic status | topic enable ID | topic disable ID | topic resume ID [--no-collect] | tick | collect-offline ID DIFF FEED... | collect ID deepseek|qwen [FEED...] | serve [PORT] | cleanup\n";
             return 2;
         }
     } catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

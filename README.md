@@ -1,6 +1,6 @@
 # 多主题 RSS 简报服务
 
-支持手动读取在线或本地 Feed，使用 DeepSeek 或通义千问编辑 Markdown 成稿，再通过 HTTP 取稿。也可使用本地 diff 离线出刊。
+支持按计划读取在线 Feed，也支持手动读取在线或本地 Feed，使用 DeepSeek 或通义千问编辑 Markdown 成稿，再通过 HTTP 取稿。也可使用本地 diff 离线出刊。
 
 ## 模块布局
 
@@ -55,7 +55,7 @@ build/newsbrief topic status
 
 首次运行输出 `published 1`。示例补丁合并两份固件报道、保留只有标题的工具公告并删除展会预告。再次运行输出 `empty`。换用另一主题 ID 可独立处理同一批材料。无日期的条目以本次观察时间进入窗口。
 
-离线模型响应取自命令的第二个参数。传入空文件（或 `/dev/null`）保留草稿。草稿按 Feed 和条目顺序编号，每行格式为 `- [S01] | 标题 — 摘要`，无摘要时省略分隔符及摘要。合并报道时在竖线前列出多个引用。补丁必须以 `--- draft.md`、`+++ draft.md` 开头，并精确匹配草稿。若补丁无效，主题挂起，可用 `newsbrief topic status` 查看原因。修正补丁后，用 `newsbrief topic resume ID` 解除挂起并重新执行离线采集。
+离线模型响应取自命令的第二个参数。传入空文件（或 `/dev/null`）保留草稿。草稿按 Feed 和条目顺序编号，每行格式为 `- [S01] | 标题 — 摘要`，无摘要时省略分隔符及摘要。合并报道时在竖线前列出多个引用。补丁必须以 `--- draft.md`、`+++ draft.md` 开头，并精确匹配草稿。若补丁无效，主题挂起，可用 `newsbrief topic status` 查看原因。修正补丁后，用 `newsbrief topic resume ID --no-collect` 解除挂起，再重新执行离线采集。
 
 ## DeepSeek 与通义千问
 
@@ -78,6 +78,30 @@ build/newsbrief collect "$id" deepseek examples/offline/vendor.xml examples/offl
 
 有真实订阅地址的主题可直接运行 `build/newsbrief collect "$id" qwen`，程序按配置下载 Feed。每次有候选时最多请求一次模型；只发送编辑指令与文本草稿，关闭思考模式。预算预检按序列化请求的 UTF-8 字节数、512 个模板余量 token 和预留输出量计算。单次输出上限取主题配置和 8192 的较小值。已发请求的供应商、计划槽及已知用量保存在 SQLite 的 `model_calls` 中，用量未知时为 NULL。
 
-遇到预算不足、请求超时、响应截断或 diff 无效时，本次出刊停止。可用 `topic status` 查看挂起原因，修正后用 `topic resume ID` 解除，再手动执行 `collect`。意外中断时，待确认的请求也会保留挂起标记。
+遇到预算不足、请求超时、响应截断或 diff 无效时，本次出刊停止。可用 `topic status` 查看挂起原因，修正后用 `topic resume ID` 解除挂起并立即补收一次。若准备手动重新执行 `collect`，用 `topic resume ID --no-collect` 先解除挂起。意外中断时，待确认的请求也会保留挂起标记。
 
 官方接口文档见 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 和 [阿里云百炼](https://help.aliyun.com/zh/model-studio/deep-thinking/)。
+
+
+## 每日定时采集
+
+`newsbrief tick` 每个主题至多处理一次。日报的周期为一天，周报为七天，计划按 Asia/Shanghai 计算。定时出刊以最近一个到期时点为窗口终点，错过多期时只处理最近一期。启用或恢复补收的窗口截至触发时间。手动 `collect` 继续使用配置中的 `window_days`。
+
+- `topic add` 和 `topic reload` 保存配置，待下一次 `tick` 检查首次启用或重新启用的主题。要立即检查指定主题，可执行 `topic enable ID`。
+- `topic disable ID` 暂停采集。重新 `topic enable ID` 时，最近一个周期内成功采集过则等待下一个计划时点，否则补收一次。成功采集但无新条目也算成功。全部来源失败会发异常一期，并记下这次尝试。
+- `topic resume ID` 解除错误挂起。主题已启用时，立即尝试一次补收。离线恢复可加 `--no-collect`，然后手动采集。
+- 定时采集可在主题 TOML 中设置 `model_provider = "deepseek"` 或 `"qwen"`。省略时使用 `NEWSBRIEF_PROVIDER`，再省略时默认 DeepSeek。API 密钥沿用前面的环境变量。
+
+### 安装每日定时器
+
+先准备系统账号 `newsbrief`、`/etc/newsbrief/newsbrief.env`（由管理员填写模型环境变量）和可由该账号写入的数据库目录。定时任务默认数据库是 `/var/lib/newsbrief/newsbrief.sqlite3`。管理 CLI 和取稿服务应使用同一数据库。使用该运行账号执行会触发采集的管理命令，并传入同一套模型环境变量。
+
+```sh
+sudo install -m 0755 build/newsbrief /usr/local/bin/newsbrief
+sudo install -m 0644 deploy/newsbrief-tick.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now newsbrief-tick.timer
+systemctl list-timers newsbrief-tick.timer
+```
+
+定时器默认每天北京时间 09:00 运行，并在错过触发后补跑。建议所有主题使用同一个出刊时刻，例如每天 09:00 或每周一 09:00。主题的计划时刻决定窗口终点，若某主题安排在每日检查之后，它会在下一次检查时处理。

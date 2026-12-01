@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect due RSS briefings daily at 09:00 Shanghai time
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Asia/Shanghai
+Persistent=true
+
+[Install]
+WantedBy=timers.target

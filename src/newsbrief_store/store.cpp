@@ -33,6 +33,10 @@ template<class T> T field(const toml::table& t, const char* key) {
     if (!v) throw std::runtime_error(std::string("invalid field: ") + key);
     return *v;
 }
+void request_check(sqlite3* db, const std::string& id, ScheduleCheck check_kind) {
+    Statement q(db, R"(UPDATE topic_schedule SET check_kind=?,generation=generation+1 WHERE topic_id=?)");
+    q.bind(1,static_cast<Number>(check_kind)); q.bind(2,id); q.next();
+}
 void save(sqlite3* db, const toml::table& t, const std::string& id, bool create) {
     auto name = field<std::string>(t,"name");
     auto schedule = field<std::string>(t,"schedule");
@@ -53,13 +57,30 @@ void save(sqlite3* db, const toml::table& t, const std::string& id, bool create)
     for (const auto& feed : *feeds)
         if (!std::regex_match(feed.value_or(std::string()),std::regex(R"(https?://[^/\s]+[^\s]*)")))
             throw std::runtime_error("invalid feed URL");
+    if (t.contains("model_provider")) {
+        auto provider = field<std::string>(t,"model_provider");
+        if (provider != "deepseek" && provider != "qwen")
+            throw std::runtime_error("invalid model_provider");
+    }
+    const auto enabled = field<bool>(t,"enabled");
+    if (!create) {
+        Statement previous(db,"SELECT enabled,config FROM topics WHERE topic_id=?");
+        previous.bind(1,id);
+        if (!previous.next()) throw std::runtime_error("unknown topic_id");
+        auto old_config = toml::parse(previous.str(1));
+        if (bool(previous.num(0)) != enabled || field<std::string>(old_config,"schedule") != schedule)
+            request_check(db,id,ScheduleCheck::activation);
+    }
     std::ostringstream config;
     config << t;
     Statement q(db,create ? "INSERT INTO topics(name,enabled,retention,config,topic_id) VALUES(?,?,?,?,?)" :
                            "UPDATE topics SET name=?,enabled=?,retention=?,config=? WHERE topic_id=?");
-    q.bind(1,name); q.bind(2,field<bool>(t,"enabled")); q.bind(3,retention); q.bind(4,config.str()); q.bind(5,id);
+    q.bind(1,name); q.bind(2,enabled); q.bind(3,retention); q.bind(4,config.str()); q.bind(5,id);
     q.next();
-    if (!sqlite3_changes(db)) throw std::runtime_error("unknown topic_id");
+    if (create) {
+        Statement schedule_row(db,"INSERT INTO topic_schedule(topic_id) VALUES(?)");
+        schedule_row.bind(1,id); schedule_row.next();
+    }
 }
 }
 
@@ -75,6 +96,10 @@ Store::Store(const Path& path, bool readonly) : db_(nullptr) {
 CREATE TABLE IF NOT EXISTS topics(topic_id TEXT PRIMARY KEY,name TEXT NOT NULL,enabled INTEGER NOT NULL,
  retention INTEGER NOT NULL,config TEXT NOT NULL,last_issue_no INTEGER NOT NULL DEFAULT 0,
  last_collection_at INTEGER,blocked_reason TEXT);
+CREATE TABLE IF NOT EXISTS topic_schedule(topic_id TEXT PRIMARY KEY REFERENCES topics,
+ check_kind INTEGER NOT NULL DEFAULT 1,generation INTEGER NOT NULL DEFAULT 1,through_at INTEGER);
+INSERT INTO topic_schedule(topic_id) SELECT topic_id FROM topics
+ WHERE topic_id NOT IN (SELECT topic_id FROM topic_schedule);
 CREATE TABLE IF NOT EXISTS runs(run_id INTEGER PRIMARY KEY,topic_id TEXT NOT NULL REFERENCES topics,
  slot TEXT NOT NULL,status TEXT NOT NULL,UNIQUE(topic_id,slot));
 CREATE TABLE IF NOT EXISTS model_calls(topic_id TEXT NOT NULL REFERENCES topics,slot TEXT NOT NULL,
@@ -160,8 +185,46 @@ void Store::require_active(const std::string& id) {
     q.bind(1,id);
     if (!q.next()) throw std::runtime_error("topic unavailable");
 }
-void Store::start_model(const std::string& id,const std::string& slot,const std::string& provider) {
+ScheduleState Store::schedule_state(const std::string& id) {
+    Statement q(db_,R"(SELECT config,enabled,blocked_reason IS NOT NULL,check_kind,generation,
+                        last_collection_at,through_at FROM topics JOIN topic_schedule USING(topic_id)
+                        WHERE topic_id=?)");
+    q.bind(1,id);
+    if (!q.next()) throw std::runtime_error("unknown topic_id");
+    ScheduleState state{q.str(0),bool(q.num(1)),bool(q.num(2)),static_cast<ScheduleCheck>(q.num(3)),q.num(4),{},{}};
+    if (!q.is_null(5)) state.last_collection = q.num(5);
+    if (!q.is_null(6)) state.through = q.num(6);
+    return state;
+}
+void Store::set_enabled(const std::string& id,bool enabled) {
     Transaction tx(db_);
+    auto settings = toml::parse(config(id));
+    settings.insert_or_assign("enabled",enabled);
+    save(db_,settings,id,false);
+    tx.commit();
+}
+void Store::require_schedule(const std::string& id,Number generation) {
+    Statement q(db_,R"(SELECT 1 FROM topic_schedule JOIN topics USING(topic_id)
+                         WHERE topic_id=? AND generation=? AND enabled=1)");
+    q.bind(1,id); q.bind(2,generation);
+    if (!q.next()) throw ScheduleChanged();
+}
+void Store::advance_schedule(const std::string& id,ScheduleRun run) {
+    Statement q(db_,R"(UPDATE topic_schedule SET check_kind=0,
+                       through_at=MAX(COALESCE(through_at,?),?) WHERE topic_id=?)");
+    q.bind(1,run.through); q.bind(2,run.through); q.bind(3,id); q.next();
+}
+void Store::wait_for_next_slot(const std::string& id,ScheduleRun run) {
+    Transaction tx(db_);
+    require_schedule(id,run.generation);
+    require_active(id);
+    advance_schedule(id,run);
+    tx.commit();
+}
+void Store::start_model(const std::string& id,const std::string& slot,const std::string& provider,
+                        std::optional<ScheduleRun> schedule) {
+    Transaction tx(db_);
+    if (schedule) require_schedule(id,schedule->generation);
     require_active(id);
     Statement call(db_,"INSERT INTO model_calls(topic_id,slot,provider) VALUES(?,?,?)");
     call.bind(1,id); call.bind(2,slot); call.bind(3,provider); call.next();
@@ -176,15 +239,20 @@ void Store::block(const std::string& id, const std::string& reason) {
     Statement q(db_,"UPDATE topics SET blocked_reason=? WHERE topic_id=? AND (blocked_reason IS NULL OR blocked_reason LIKE 'model request pending: %')");
     q.bind(1,reason); q.bind(2,id); q.next();
 }
-void Store::resume(const std::string& id) {
-    Statement q(db_,"UPDATE topics SET blocked_reason=NULL WHERE topic_id=?");
+void Store::resume(const std::string& id, bool request_collection) {
+    Transaction tx(db_);
+    if (!exists(id)) throw std::runtime_error("unknown topic_id");
+    Statement q(db_,"UPDATE topics SET blocked_reason=NULL WHERE topic_id=? AND blocked_reason IS NOT NULL");
     q.bind(1,id); q.next();
-    if (!sqlite3_changes(db_)) throw std::runtime_error("unknown topic_id");
+    if (sqlite3_changes(db_))
+        request_check(db_,id,request_collection ? ScheduleCheck::resume : ScheduleCheck::activation);
+    tx.commit();
 }
 Number Store::finish_collection(const std::string& id, const std::string& slot, Number ts,
                                const std::string& body, const std::vector<ItemKey>& processed,
-                               bool collected) {
+                               bool collected,std::optional<ScheduleRun> schedule) {
     Transaction tx(db_);
+    if (schedule) require_schedule(id,schedule->generation);
     Statement clear(db_,"UPDATE topics SET blocked_reason=NULL WHERE topic_id=? AND blocked_reason=?");
     clear.bind(1,id); clear.bind(2,"model request pending: "+slot); clear.next();
     require_active(id);
@@ -199,6 +267,7 @@ Number Store::finish_collection(const std::string& id, const std::string& slot, 
         Statement q(db_,"UPDATE topics SET last_collection_at=? WHERE topic_id=?");
         q.bind(1,ts); q.bind(2,id); q.next();
     }
+    if (schedule) advance_schedule(id,*schedule);
     if (body.empty()) { tx.commit(); return 0; }
     Statement advance(db_,"UPDATE topics SET last_issue_no=last_issue_no+1 WHERE topic_id=? RETURNING last_issue_no");
     advance.bind(1,id); advance.next();

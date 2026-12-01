@@ -1,0 +1,15 @@
+[Unit]
+Description=Collect due RSS briefings
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=newsbrief
+Group=newsbrief
+StateDirectory=newsbrief
+StateDirectoryMode=0750
+UMask=0077
+Environment=NEWSBRIEF_DB=/var/lib/newsbrief/newsbrief.sqlite3
+EnvironmentFile=-/etc/newsbrief/newsbrief.env
+ExecStart=/usr/local/bin/newsbrief tick
