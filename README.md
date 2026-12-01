@@ -151,3 +151,15 @@ systemctl list-timers newsbrief-tick.timer
 示例主题默认暂停。要启用时，在带有模型环境变量的进程中以 `newsbrief` 账号执行 `topic enable ID`。生产配置文件由管理员导入，出刊仍使用 SQLite 中已导入的主题。
 
 定时器默认每天北京时间 09:00 运行，并在错过触发后补跑。建议所有主题使用同一个出刊时刻，例如每天 09:00 或每周一 09:00。主题的计划时刻决定窗口终点，若某主题安排在每日检查之后，它会在下一次检查时处理。
+
+### 为同机 QQ Bot 启动取稿服务
+
+安装并导入主题后，启用 `newsbrief-api.service`。取稿服务与 `tick` 使用同一个 `newsbrief` 用户和默认数据库，只监听本机 `127.0.0.1:8080`。如果生产数据库另设了路径，请让两个 systemd 单元使用相同的 `NEWSBRIEF_DB`。取稿服务不需要模型密钥。
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now newsbrief-api.service
+curl -fsS http://127.0.0.1:8080/v1/topics
+```
+
+从列表找到 Steam 游戏折扣主题的 `topic_id`。将它填入 QQ Bot 的 `NEWSBRIEF_TOPIC_ID`。用 `curl -i http://127.0.0.1:8080/v1/topics/<topic_id>/issues/latest` 验证成稿，把 `<topic_id>` 换成实际值。返回 `no_issue` 表示主题已导入，尚无成稿。取稿服务可用 `journalctl -u newsbrief-api.service` 查看日志。

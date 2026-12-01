@@ -1,0 +1,22 @@
+[Unit]
+Description=Serve published newsbrief issues over loopback HTTP
+After=network.target
+
+[Service]
+Type=simple
+User=newsbrief
+Group=newsbrief
+StateDirectory=newsbrief
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/newsbrief
+UMask=0077
+ExecStart=/usr/local/bin/newsbrief serve 8080
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

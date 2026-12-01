@@ -35,6 +35,7 @@ install -d -m 0755 "$root/usr/local/libexec/newsbrief"
 install -m 0755 "$binary" "$root/usr/local/libexec/newsbrief/newsbrief"
 install -m 0755 "$project_dir/deploy/newsbrief-release" "$root/usr/local/bin/newsbrief"
 install -m 0644 "$project_dir"/deploy/newsbrief-tick.{service,timer} "$root/etc/systemd/system/"
+install -m 0644 "$project_dir/deploy/newsbrief-api.service" "$root/etc/systemd/system/"
 install -m 0644 "$project_dir/topic.example.toml" "$config_dir/topic.example.toml"
 
 local_config="$config_dir/topic.local.toml"
