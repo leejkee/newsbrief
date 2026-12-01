@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
 namespace fs = std::filesystem;
@@ -26,9 +27,29 @@ public:
 };
 }
 
-void prepare_topic_config() {
+RunMode run_mode() {
+    const char* setting = std::getenv("NEWSBRIEF_MODE");
+    if (!setting || std::string_view(setting)=="debug") return RunMode::debug;
+    if (std::string_view(setting)=="release") return RunMode::release;
+    throw std::runtime_error("NEWSBRIEF_MODE must be debug or release");
+}
+
+fs::path prepare_topic_config(RunMode mode) {
+    if (mode==RunMode::release) {
+        const char* configured = std::getenv("NEWSBRIEF_CONFIG_DIR");
+        const fs::path directory = configured ? configured : "/etc/newsbrief";
+        if (!directory.is_absolute())
+            throw std::runtime_error("NEWSBRIEF_CONFIG_DIR must be an absolute path in release mode");
+        const auto local=directory/"topic.local.toml";
+        std::error_code status_error;
+        if (!fs::is_regular_file(local,status_error) || !std::ifstream(local))
+            throw std::runtime_error("release config missing or unreadable: "+local.string()+
+                                     "; install it with deploy/install.sh or restore the existing config");
+        return local;
+    }
+
     const fs::path local = "topic.local.toml";
-    if (fs::symlink_status(local).type()!=fs::file_type::not_found) return;
+    if (fs::symlink_status(local).type()!=fs::file_type::not_found) return local;
 
     StagingDirectory staging;
     const auto staged_file = staging.path/local;
@@ -46,7 +67,8 @@ void prepare_topic_config() {
     // Publish the complete file atomically, even if serve and tick start together.
     std::error_code error;
     fs::create_hard_link(staged_file,local,error);
-    if (error==std::errc::file_exists) return;
+    if (error==std::errc::file_exists) return local;
     if (error) throw fs::filesystem_error("cannot create topic config",local,error);
     std::cerr << "Created topic.local.toml. Edit it, then run newsbrief topic add topic.local.toml.\n";
+    return local;
 }

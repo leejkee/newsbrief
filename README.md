@@ -30,7 +30,7 @@ ctest --test-dir build --output-on-failure
 
 ## 创建主题并启动取稿接口
 
-`serve` 和 `tick` 启动时会检查当前工作目录。缺少 `topic.local.toml` 时，会从同目录的 `topic.example.toml` 复制。仅安装二进制时使用构建时内置的同一份模板。也可先用 `topic init` 单独生成配置。
+从项目目录直接运行 `build/newsbrief` 时，默认使用调试模式。`serve` 和 `tick` 检查当前工作目录，缺少 `topic.local.toml` 时复制同目录的 `topic.example.toml`，或使用构建时内置的模板。也可先用 `topic init` 单独生成配置。
 
 生成后，替换订阅地址和编辑指令，再用 `topic add` 导入 SQLite。模板默认暂停，配置好模型凭据后可用 `build/newsbrief topic enable "$id"` 启用采集。首次启动 `serve` 前需要先导入主题。
 
@@ -122,16 +122,28 @@ build/newsbrief collect "$id" deepseek examples/offline/vendor.xml examples/offl
 - `topic resume ID` 解除错误挂起。主题已启用时，立即尝试一次补收。离线恢复可加 `--no-collect`，然后手动采集。
 - 定时采集可在主题 TOML 中设置 `model_provider = "deepseek"` 或 `"qwen"`。省略时使用 `NEWSBRIEF_PROVIDER`，再省略时默认 DeepSeek。API 密钥沿用前面的环境变量。
 
-### 安装每日定时器
+### 安装生产版本和每日定时器
 
-先准备系统账号 `newsbrief`、`/etc/newsbrief/newsbrief.env`（由管理员填写模型环境变量）和可由该账号写入的数据库目录。定时任务在 `/var/lib/newsbrief` 下运行，缺少模板副本时会在那里生成 `topic.local.toml`。默认数据库是 `/var/lib/newsbrief/newsbrief.sqlite3`。管理 CLI 和取稿服务应使用同一数据库。使用该运行账号执行会触发采集的管理命令，并传入同一套模型环境变量。
+先按前面的步骤构建，然后在项目目录运行安装脚本：
 
 ```sh
-sudo install -m 0755 build/newsbrief /usr/local/bin/newsbrief
-sudo install -m 0644 deploy/newsbrief-tick.{service,timer} /etc/systemd/system/
+sudo bash deploy/install.sh
+```
+
+脚本会安装 `/usr/local/bin/newsbrief` 和 systemd 单元，并在 `/etc/newsbrief` 下放置 `topic.example.toml`，仅首次创建 `topic.local.toml`。再次安装保留现有本地配置。也可把构建后的可执行文件路径作为脚本的第一个参数。
+
+安装后的命令自动使用 release 模式，与 CMake 的构建类型独立。生产 `serve`、`tick` 和 `cleanup` 会检查 `/etc/newsbrief/topic.local.toml`。配置缺失或不可读时退出并报告路径。可用绝对路径 `NEWSBRIEF_CONFIG_DIR` 指定其他配置目录。默认数据库为 `/var/lib/newsbrief/newsbrief.sqlite3`，需要时可用 `NEWSBRIEF_DB` 指定已部署的数据库。
+
+新部署先在 `/etc/newsbrief/topic.local.toml` 填入实际订阅源，再导入一次。已有数据库的部署可继续使用其中的主题。定时任务的模型环境变量由管理员写入 `/etc/newsbrief/newsbrief.env`。管理 CLI 和取稿服务应使用同一数据库及运行账号。
+
+```sh
+sudoedit /etc/newsbrief/topic.local.toml
+sudo -u newsbrief /usr/local/bin/newsbrief topic add /etc/newsbrief/topic.local.toml
 sudo systemctl daemon-reload
 sudo systemctl enable --now newsbrief-tick.timer
 systemctl list-timers newsbrief-tick.timer
 ```
+
+示例主题默认暂停。要启用时，在带有模型环境变量的进程中以 `newsbrief` 账号执行 `topic enable ID`。生产配置文件由管理员导入，出刊仍使用 SQLite 中已导入的主题。
 
 定时器默认每天北京时间 09:00 运行，并在错过触发后补跑。建议所有主题使用同一个出刊时刻，例如每天 09:00 或每周一 09:00。主题的计划时刻决定窗口终点，若某主题安排在每日检查之后，它会在下一次检查时处理。

@@ -1,3 +1,6 @@
 #pragma once
+#include <filesystem>
 
-void prepare_topic_config();
+enum class RunMode { debug, release };
+RunMode run_mode();
+std::filesystem::path prepare_topic_config(RunMode mode);

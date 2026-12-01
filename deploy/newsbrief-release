@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+bin_dir=$(dirname -- "$0")
+export NEWSBRIEF_MODE=release
+exec "$bin_dir/../libexec/newsbrief/newsbrief" "$@"

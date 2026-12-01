@@ -11,6 +11,5 @@ StateDirectory=newsbrief
 StateDirectoryMode=0750
 WorkingDirectory=/var/lib/newsbrief
 UMask=0077
-Environment=NEWSBRIEF_DB=/var/lib/newsbrief/newsbrief.sqlite3
 EnvironmentFile=-/etc/newsbrief/newsbrief.env
 ExecStart=/usr/local/bin/newsbrief tick

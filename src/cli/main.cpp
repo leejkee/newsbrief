@@ -10,14 +10,14 @@
 int main(int argc, char** argv) {
     using namespace brief;
     try {
+        const auto mode=run_mode();
         const char* env = std::getenv("NEWSBRIEF_DB");
-        Path path = env ? env : "newsbrief.sqlite3";
+        Path path = env ? env : (mode==RunMode::release ? "/var/lib/newsbrief/newsbrief.sqlite3" : "newsbrief.sqlite3");
         const char* provider_env = std::getenv("NEWSBRIEF_PROVIDER");
         const std::string provider = provider_env && *provider_env ? provider_env : "deepseek";
         std::vector<std::string> args(argv+1,argv+argc);
         if(args == std::vector<std::string>{"topic","init"}) {
-            prepare_topic_config();
-            std::cout << "topic.local.toml\n";
+            std::cout << prepare_topic_config(mode).string() << '\n';
         } else if(args.size()==3 && args[0]=="topic" && args[1]=="add") {
             std::cout << Store(path).add(args[2]) << '\n';
         } else if(args.size()==3 && args[0]=="feed" && args[1]=="list") {
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
             if(issue) std::cout << "published " << issue << '\n';
             else std::cout << "empty\n";
         } else if(args == std::vector<std::string>{"tick"}) {
-            prepare_topic_config();
+            prepare_topic_config(mode);
             const auto result=tick(path,provider,std::time(nullptr));
             std::cout << "published " << result.published << ", empty " << result.empty
                       << ", skipped " << result.skipped << ", failed " << result.failures.size() << '\n';
@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
         } else if(args == std::vector<std::string>{"topic","status"}) {
             std::cout << Store(path).topics(true).dump(2) << '\n';
         } else if(args == std::vector<std::string>{"cleanup"}) {
+            if (mode==RunMode::release) prepare_topic_config(mode);
             Store(path).cleanup(std::time(nullptr));
         } else if(!args.empty() && args[0]=="serve" && args.size()<=2) {
             int port = 8080;
@@ -67,9 +68,10 @@ int main(int argc, char** argv) {
                 port = std::stoi(args[1],&consumed);
                 if(consumed != args[1].size() || port<1 || port>65535) throw std::runtime_error("invalid port");
             }
-            prepare_topic_config();
+            const auto config=prepare_topic_config(mode);
             if (!std::filesystem::exists(path))
-                throw std::runtime_error("database missing; edit topic.local.toml and run newsbrief topic add topic.local.toml");
+                throw std::runtime_error("database missing: "+path.string()+"; edit "+config.string()+
+                                         " and run newsbrief topic add "+config.string());
             Store(path,true).topics();
             httplib::Server server;
             routes(server,path);
