@@ -14,6 +14,7 @@ struct TickResult {
     std::size_t published = 0, empty = 0, skipped = 0;
     std::vector<TickFailure> failures;
 };
+std::size_t check_feed(const std::string& url);
 enum class TopicAction { enable, disable, resume, resume_deferred };
 TickResult tick(const std::filesystem::path& database, const std::string& default_provider, std::int64_t now);
 std::optional<std::int64_t> change_topic(const std::filesystem::path& database, const std::string& topic,

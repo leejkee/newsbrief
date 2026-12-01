@@ -17,6 +17,7 @@ struct ItemKey {
     std::string source;
     std::string hash;
 };
+enum class FeedAction { add, remove };
 enum class ScheduleCheck { regular = 0, activation = 1, resume = 2 };
 struct ScheduleState {
     std::string config;
@@ -44,6 +45,8 @@ public:
     std::string add(const Path& config);
     std::string config(const std::string& id);
     void reload(const Path& directory);
+    std::vector<std::string> feeds(const std::string& id);
+    bool change_feed(const std::string& id, const std::string& url, FeedAction action);
     Json topics(bool status = false);
     bool exists(const std::string& id);
     Json issues(const std::string& id);

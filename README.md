@@ -43,6 +43,30 @@ build/newsbrief serve 8080
 
 编辑导出的 TOML 后，运行 `build/newsbrief topic reload topics` 更新配置。按文件中的 topic_id 匹配，目录中各配置在同一事务提交。当前计划字段支持固定时分的每日和每周计划，例如 `0 9 * * *` 或 `0 9 * * 1`。手动运行 `build/newsbrief cleanup` 会按上海日期删除已过清理边界的成稿。
 
+## 管理 RSS 和 Atom 订阅源
+
+创建主题时，在 TOML 的 `feeds` 数组中填入至少一个订阅地址。可复制 `examples/daily.toml` 后替换占位地址，再用 `topic add` 导入。已有主题可以直接在 CLI 中编辑订阅源。以下命令中的 URL 应换成实际 RSS 或 Atom 地址。
+
+```sh
+id=替换为实际主题ID
+url='https://example.org/feed.xml'
+build/newsbrief feed check "$url"
+build/newsbrief feed list "$id"
+build/newsbrief feed add "$id" "$url"
+build/newsbrief collect "$id" deepseek
+```
+
+`feed check` 下载并解析一次 Feed，输出可用条目数。它不调用模型，也不写入数据库。填可直接访问的订阅地址。如果返回 `feed HTTP 301` 等跳转状态，使用跳转后的最终地址。`feed list` 按采集顺序输出 JSON 数组。`feed add` 将地址追加到主题，`feed remove "$id" "$url"` 按完整地址移除。同一个完整 URL 重复添加或移除时输出 `unchanged`。每个主题至少保留一个源。
+
+订阅源编辑保存到 `NEWSBRIEF_DB` 指向的数据库，下一轮采集读取更新后的清单。新增条目既可通过 `collect` 立即采集，也可等 `tick` 到期后处理。如果还用导出的 TOML 管理主题，编辑后重新 `topic export` 更新副本，避免日后 `topic reload` 导入旧清单。移除来源不会删除已发布的成稿。
+
+### 从 Feed 到新闻简报
+
+1. 下载 RSS 或 Atom 的 XML。RSS 读取标题、链接、GUID、发布时间和 `description` 或 `content:encoded`。Atom 读取标题、原文链接、ID、发布时间和 `summary` 或 `content`。只有标题和有效原文链接的条目也能进入候选。
+2. 按采集窗口筛掉过旧或未来的文章。同一主题下按 Feed 和条目 ID 过滤已处理文章，本批按原文链接去重。缺少 ID 时使用原文链接作为条目标识。
+3. 给候选编上来源编号后交给模型筛选、改写和合并。程序校验模型返回的 diff，再用来源编号回填原文链接。标题型条目保留标题和链接。
+4. 发布 Markdown 成稿。Feed 失败时在成稿末尾标注来源位置和原因。读者可从成稿打开原文，采集器只访问订阅地址。成稿通过只读 HTTP API 供 QQ Bot 等客户端读取。
+
 ## 离线采集和编辑
 
 在项目根目录运行以下命令。示例使用本地 RSS 和 Atom 文件，按主题配置的 `feeds` 顺序一一对应。文章链接只用于成稿引用。

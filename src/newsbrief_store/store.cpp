@@ -3,6 +3,7 @@
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <toml++/toml.h>
+#include <algorithm>
 #include <array>
 #include <regex>
 #include <set>
@@ -33,6 +34,19 @@ template<class T> T field(const toml::table& t, const char* key) {
     if (!v) throw std::runtime_error(std::string("invalid field: ") + key);
     return *v;
 }
+std::vector<std::string> feed_urls(const toml::table& config) {
+    const auto* feeds=config["feeds"].as_array();
+    if (!feeds || feeds->empty()) throw std::runtime_error("feeds required");
+    static const std::regex pattern(R"(https?://[^/\s]+[^\s]*)");
+    std::vector<std::string> urls;
+    urls.reserve(feeds->size());
+    for (const auto& entry : *feeds) {
+        auto url=entry.value_exact<std::string>();
+        if (!url || !std::regex_match(*url,pattern)) throw std::runtime_error("invalid feed URL");
+        urls.push_back(std::move(*url));
+    }
+    return urls;
+}
 void request_check(sqlite3* db, const std::string& id, ScheduleCheck check_kind) {
     Statement q(db, R"(UPDATE topic_schedule SET check_kind=?,generation=generation+1 WHERE topic_id=?)");
     q.bind(1,static_cast<Number>(check_kind)); q.bind(2,id); q.next();
@@ -52,11 +66,7 @@ void save(sqlite3* db, const toml::table& t, const std::string& id, bool create)
     if(t.contains("retention_days")) field<Number>(t,"retention_days");
     if(t.contains("timezone")) field<std::string>(t,"timezone");
     if(t.contains("notify_before_cleanup")) field<bool>(t,"notify_before_cleanup");
-    auto feeds = t["feeds"].as_array();
-    if (!feeds || feeds->empty()) throw std::runtime_error("feeds required");
-    for (const auto& feed : *feeds)
-        if (!std::regex_match(feed.value_or(std::string()),std::regex(R"(https?://[^/\s]+[^\s]*)")))
-            throw std::runtime_error("invalid feed URL");
+    feed_urls(t);
     if (t.contains("model_provider")) {
         auto provider = field<std::string>(t,"model_provider");
         if (provider != "deepseek" && provider != "qwen")
@@ -143,6 +153,29 @@ void Store::reload(const Path& dir) {
     }
     tx.commit();
 }
+std::vector<std::string> Store::feeds(const std::string& id) {
+    return feed_urls(toml::parse(config(id)));
+}
+
+bool Store::change_feed(const std::string& id, const std::string& url, FeedAction action) {
+    Transaction tx(db_);
+    auto settings=toml::parse(config(id));
+    auto urls=feed_urls(settings);
+    if (action==FeedAction::add) {
+        if (std::ranges::find(urls,url)!=urls.end()) return false;
+        urls.push_back(url);
+    } else {
+        if (std::erase(urls,url)==0) return false;
+        if (urls.empty()) throw std::runtime_error("cannot remove the topic's last feed");
+    }
+    toml::array updated;
+    for (const auto& configured_url : urls) updated.push_back(configured_url);
+    settings.insert_or_assign("feeds",std::move(updated));
+    save(db_,settings,id,false);
+    tx.commit();
+    return true;
+}
+
 Json Store::topics(bool status) {
     Statement q(db_,"SELECT topic_id,name,enabled,last_issue_no,blocked_reason FROM topics ORDER BY topic_id");
     Json rows = Json::array();

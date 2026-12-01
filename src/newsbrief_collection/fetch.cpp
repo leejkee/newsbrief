@@ -1,3 +1,4 @@
+#include <newsbrief_collection/newsbrief_collection.hpp>
 #include "collection.hpp"
 #include <curl/curl.h>
 #include <memory>
@@ -28,5 +29,13 @@ std::string fetch_feed(const std::string& url) {
     curl_easy_getinfo(curl.get(),CURLINFO_RESPONSE_CODE,&status);
     if(status!=200) throw std::runtime_error("feed HTTP "+std::to_string(status));
     return text;
+}
+}
+
+namespace brief {
+std::size_t check_feed(const std::string& url) {
+    if (!url.starts_with("http://") && !url.starts_with("https://"))
+        throw std::runtime_error("feed URL must start with http:// or https://");
+    return collection::parse_feed(collection::fetch_feed(url)).size();
 }
 }
