@@ -1,0 +1,4 @@
+#pragma once
+#include <string_view>
+
+inline constexpr std::string_view topic_example = R"NEWSBRIEF_TOML(@NEWSBRIEF_TOPIC_EXAMPLE@)NEWSBRIEF_TOML";
