@@ -66,6 +66,10 @@ build/newsbrief collect "$id" deepseek
 
 订阅源编辑保存到 `NEWSBRIEF_DB` 指向的数据库，下一轮采集读取更新后的清单。新增条目既可通过 `collect` 立即采集，也可等 `tick` 到期后处理。如果还用导出的 TOML 管理主题，编辑后重新 `topic export` 更新副本，避免日后 `topic reload` 导入旧清单。移除来源不会删除已发布的成稿。
 
+### 想法：从公开仓库同步订阅源
+
+将可共享的 RSS / Atom 订阅源清单放在独立的公开 Git 仓库中，统一维护和审查更新。为主题配置清单地址后，`newsbrief` 可从该仓库拉取订阅源清单，并在后续采集中使用。这项功能待实现。
+
 ### 从 Feed 到新闻简报
 
 1. 下载 RSS 或 Atom 的 XML。RSS 读取标题、链接、GUID、发布时间和 `description` 或 `content:encoded`。Atom 读取标题、原文链接、ID、发布时间和 `summary` 或 `content`。只有标题和有效原文链接的条目也能进入候选。
