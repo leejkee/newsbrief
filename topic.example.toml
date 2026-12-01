@@ -1,5 +1,5 @@
 # 复制为 topic.local.toml 后填写。topic add 会分配 topic_id。
-name = "嵌入式日报"
+name = "Steam 游戏折扣日报"
 enabled = false
 
 # 计划和发布时间采用北京时间。周一 09:00 的周报可用 "0 9 * * 1"。
@@ -7,9 +7,9 @@ timezone = "Asia/Shanghai"
 schedule = "0 9 * * *"
 window_days = 1
 
-# 填写实际 RSS 或 Atom 地址。可先用 feed check 验证。
-feeds = ["https://example.org/feed.xml"]
-editor_instruction = "关注嵌入式控制和工具链更新。每条写清更新内容，保留原文链接。"
+# Gamelisto 聚合的 Steam 折扣 RSS，可用 feed check 验证。
+feeds = ["https://gamelisto.com/rss/deals.xml"]
+editor_instruction = "按中文简报整理 Steam 游戏折扣。保留游戏原名、折扣、现价和来源链接；原价有标注时一并列出。保留来源币种，不换算价格，不推断国区价格或折扣截止时间。"
 
 # 可选 deepseek 或 qwen。省略时使用 NEWSBRIEF_PROVIDER。
 # model_provider = "deepseek"

@@ -32,13 +32,13 @@ ctest --test-dir build --output-on-failure
 
 从项目目录直接运行 `build/newsbrief` 时，默认使用调试模式。`serve` 和 `tick` 检查当前工作目录，缺少 `topic.local.toml` 时复制同目录的 `topic.example.toml`，或使用构建时内置的模板。也可先用 `topic init` 单独生成配置。
 
-生成后，替换订阅地址和编辑指令，再用 `topic add` 导入 SQLite。模板默认暂停，配置好模型凭据后可用 `build/newsbrief topic enable "$id"` 启用采集。首次启动 `serve` 前需要先导入主题。
+模板预设 Steam 游戏折扣日报。可直接用 `topic add` 导入 SQLite，也可先按需修改订阅地址和编辑指令。模板默认暂停，配置好模型凭据后可用 `build/newsbrief topic enable "$id"` 启用采集。首次启动 `serve` 前需要先导入主题。
 
 ```sh
 export NEWSBRIEF_DB="$PWD/newsbrief.sqlite3"
 mkdir -p topics
 build/newsbrief topic init
-# 编辑 topic.local.toml 后再导入。
+# 可以先按需编辑 topic.local.toml。
 id=$(build/newsbrief topic add topic.local.toml)
 build/newsbrief topic export "$id" > "topics/$id.toml"
 build/newsbrief topic status
