@@ -1,0 +1,5 @@
+/topic.local.toml
+/topics/
+/newsbrief.sqlite3
+/newsbrief.sqlite3-*
+/newsbrief.sqlite3.*.lock

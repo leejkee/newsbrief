@@ -30,10 +30,14 @@ ctest --test-dir build --output-on-failure
 
 ## 创建主题并启动取稿接口
 
+先复制 `topic.example.toml`，替换 `topic.local.toml` 中的订阅地址和编辑指令。模板默认暂停，配置好模型凭据后可用 `build/newsbrief topic enable "$id"` 启用采集。
+
 ```sh
 export NEWSBRIEF_DB="$PWD/newsbrief.sqlite3"
 mkdir -p topics
-id=$(build/newsbrief topic add examples/daily.toml)
+cp -n topic.example.toml topic.local.toml
+# 编辑 topic.local.toml 后再导入。
+id=$(build/newsbrief topic add topic.local.toml)
 build/newsbrief topic export "$id" > "topics/$id.toml"
 build/newsbrief topic status
 build/newsbrief serve 8080
@@ -45,7 +49,7 @@ build/newsbrief serve 8080
 
 ## 管理 RSS 和 Atom 订阅源
 
-创建主题时，在 TOML 的 `feeds` 数组中填入至少一个订阅地址。可复制 `examples/daily.toml` 后替换占位地址，再用 `topic add` 导入。已有主题可以直接在 CLI 中编辑订阅源。以下命令中的 URL 应换成实际 RSS 或 Atom 地址。
+创建主题时，在 TOML 的 `feeds` 数组中填入至少一个订阅地址。可复制 `topic.example.toml` 后替换占位地址，再用 `topic add` 导入。已有主题可以直接在 CLI 中编辑订阅源。以下命令中的 URL 应换成实际 RSS 或 Atom 地址。
 
 ```sh
 id=替换为实际主题ID
